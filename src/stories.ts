@@ -1,33 +1,20 @@
 import { shuffle } from "./shuffle";
-import { MAX_IDEAS_PER_STORY, MIN_IDEAS_PER_STORY } from "./storyPrompt";
-
-function randomInt(min: number, max: number): number {
-  return min + Math.floor(Math.random() * (max - min + 1));
-}
 
 /**
- * Picks MIN..MAX ideas for each story of a batch. Ideas are dealt from a
- * shuffled deck so none repeats within the batch, unless the deck runs out,
- * in which case it is reshuffled. A story never gets the same idea twice.
+ * Picks one idea for each story of a batch. Ideas are dealt from a shuffled
+ * deck so none repeats within the batch, unless the deck runs out, in which
+ * case it is reshuffled. Returns undefined entries if there are no ideas.
  */
 export function pickIdeasForBatch(
   ideas: string[],
   storyCount: number,
-): string[][] {
-  if (ideas.length === 0) return Array.from({ length: storyCount }, () => []);
+): (string | undefined)[] {
+  if (ideas.length === 0)
+    return Array.from({ length: storyCount }, () => undefined);
   let deck = shuffle(ideas);
   return Array.from({ length: storyCount }, () => {
-    const wanted = Math.min(
-      randomInt(MIN_IDEAS_PER_STORY, MAX_IDEAS_PER_STORY),
-      ideas.length,
-    );
-    const picked: string[] = [];
-    while (picked.length < wanted) {
-      if (deck.length === 0) deck = shuffle(ideas);
-      const idea = deck.pop()!;
-      if (!picked.includes(idea)) picked.push(idea);
-    }
-    return picked;
+    if (deck.length === 0) deck = shuffle(ideas);
+    return deck.pop();
   });
 }
 

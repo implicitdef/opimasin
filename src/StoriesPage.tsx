@@ -59,10 +59,10 @@ function StoriesPage() {
   }
 
   function runGeneration(key: string) {
-    const ideaSets = pickIdeasForBatch(STORY_IDEAS, count);
-    setSlots(ideaSets.map(() => ({ status: "loading" })));
-    ideaSets.forEach((ideas, i) => {
-      generateStory(ideas, key).then(
+    const ideas = pickIdeasForBatch(STORY_IDEAS, count);
+    setSlots(ideas.map(() => ({ status: "loading" })));
+    ideas.forEach((idea, i) => {
+      generateStory(idea, key).then(
         ({ draft, final }) =>
           updateSlot(i, { status: "done", draft, story: final }),
         (err: unknown) =>

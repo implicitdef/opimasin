@@ -2,7 +2,7 @@
  * Prompt and idea list for the Stories feature. Edit freely.
  *
  * STORY_PROMPT is sent as the system prompt for every story. Each story also
- * receives a few ideas picked at random from STORY_IDEAS (no idea is reused
+ * receives one idea picked at random from STORY_IDEAS (no idea is reused
  * within one batch until the list runs out).
  */
 
@@ -110,6 +110,3 @@ You are allowed to make a lot of changes. Be very aggressive. Do NOT accept anyt
 If nothing is wrong, return the story exactly as it is.
 
 Return the full corrected story (or the unchanged story if nothing is wrong): plain prose only, no title, no English, no notes.`;
-
-export const MIN_IDEAS_PER_STORY = 1;
-export const MAX_IDEAS_PER_STORY = 3;
