@@ -6,8 +6,8 @@ import PageMain from "./PageMain";
 import YellowDescription from "./YellowDescription";
 import { generateStory } from "./story-api";
 import { countEdits, diffStory } from "./storyDiff";
-import { countWords, joinStories, pickIdeasForBatch } from "./stories";
-import { STORY_IDEAS } from "./storyPrompt";
+import { countWords, joinStories } from "./stories";
+import { DEFAULT_STORY_PROMPT } from "./storyPrompt";
 import { usePersistedState } from "./usePersistedState";
 
 type StorySlot =
@@ -22,6 +22,10 @@ const COUNT_OPTIONS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 function StoriesPage() {
   const { apiKey, setApiKey } = useApiKey();
   const [count, setCount] = usePersistedState("opimasin-stories-count", 6);
+  const [prompt, setPrompt] = usePersistedState(
+    "opimasin-stories-prompt",
+    DEFAULT_STORY_PROMPT,
+  );
   const [slots, setSlots] = usePersistedState<StorySlot[]>(
     "opimasin-stories-results",
     [],
@@ -59,10 +63,9 @@ function StoriesPage() {
   }
 
   function runGeneration(key: string) {
-    const ideas = pickIdeasForBatch(STORY_IDEAS, count);
-    setSlots(ideas.map(() => ({ status: "loading" })));
-    ideas.forEach((idea, i) => {
-      generateStory(idea, key).then(
+    setSlots(Array.from({ length: count }, () => ({ status: "loading" })));
+    for (let i = 0; i < count; i++) {
+      generateStory(prompt, key).then(
         ({ draft, final }) =>
           updateSlot(i, { status: "done", draft, story: final }),
         (err: unknown) =>
@@ -72,7 +75,7 @@ function StoriesPage() {
               err instanceof Error ? err.message : "Something went wrong",
           }),
       );
-    });
+    }
   }
 
   function updateSlot(index: number, slot: StorySlot) {
@@ -93,9 +96,38 @@ function StoriesPage() {
   return (
     <PageMain gap={4}>
       <YellowDescription>
-        Generates several short A2 stories in Estonian at once, to read together
-        as one longer text.
+        Generates several short stories in Estonian at once, to read together as
+        one longer text. Each story is written from the prompt below, which you
+        can edit. Your prompt is remembered.
       </YellowDescription>
+
+      <div className="flex flex-col gap-1">
+        <div className="flex items-center justify-between gap-3">
+          <label
+            htmlFor="stories-prompt"
+            className="text-sm font-semibold text-gray-700"
+          >
+            Prompt
+          </label>
+          {prompt !== DEFAULT_STORY_PROMPT && (
+            <button
+              onClick={() => setPrompt(DEFAULT_STORY_PROMPT)}
+              disabled={isLoading}
+              className="text-xs text-blue-700 hover:underline disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              Reset to default
+            </button>
+          )}
+        </div>
+        <textarea
+          id="stories-prompt"
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          disabled={isLoading}
+          rows={8}
+          className="w-full border-2 border-black rounded-md p-2 text-sm bg-slate-100"
+        />
+      </div>
 
       <div className="flex items-center gap-3">
         <label className="flex items-center gap-2 text-sm text-gray-700">
@@ -115,7 +147,7 @@ function StoriesPage() {
         </label>
         <button
           onClick={() => withApiKey(runGeneration)}
-          disabled={isLoading}
+          disabled={isLoading || prompt.trim() === ""}
           className="flex items-center gap-1.5 bg-blue-700 text-white rounded-lg px-5 py-2 text-sm font-semibold hover:bg-blue-800 transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {isLoading && <RefreshCcw size={14} className="animate-spin" />}
