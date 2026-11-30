@@ -4,20 +4,37 @@
  * DEFAULT_STORY_PROMPT pre-fills the prompt text area on the Stories page; the
  * user can edit it there (their version is kept in localStorage). The prompt is
  * sent once per story, wrapped by buildStoryPrompt between a fixed intro and a
- * fixed output-format instruction.
+ * fixed output-format instruction. Stories of a batch are written one after
+ * another, and each one is told to stay away from the ideas of the previous
+ * ones (given as one-sentence summaries), so the batch stays varied.
  */
 
 const STORY_PROMPT_INTRO =
   "Generate a small story in Estonian, to help me practice.";
 
-const STORY_PROMPT_OUTRO = "Plain prose only: no title, no English, no notes.";
+const STORY_PROMPT_OUTRO = `Plain prose only: no title, no English, no notes.
+Also give, in English, a one-sentence summary of the story's core idea.`;
 
 export const DEFAULT_STORY_PROMPT = `Vocabulary MUST be A2 level. Length: around 50 to 200 words.
 Subject : a fun story, with unexpected twists and turns.`;
 
-/** Wraps the user's prompt with the fixed intro and output-format instruction. */
-export function buildStoryPrompt(userPrompt: string): string {
-  return `${STORY_PROMPT_INTRO}\n${userPrompt.trim()}\n\n${STORY_PROMPT_OUTRO}`;
+/**
+ * Wraps the user's prompt with the fixed intro and output-format instruction,
+ * plus, if any, the summaries of the stories already written in this batch.
+ */
+export function buildStoryPrompt(
+  userPrompt: string,
+  previousSummaries: string[],
+): string {
+  const avoid =
+    previousSummaries.length === 0
+      ? ""
+      : `Other stories in this batch already use these ideas:\n${previousSummaries
+          .map((s) => `- ${s}`)
+          .join(
+            "\n",
+          )}\nWrite something completely different from all of them: different subject, setting, characters and kind of twist.\n\n`;
+  return `${STORY_PROMPT_INTRO}\n${userPrompt.trim()}\n\n${avoid}${STORY_PROMPT_OUTRO}`;
 }
 
 /**

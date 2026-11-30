@@ -6,28 +6,27 @@ function makeClient(apiKey: string): Anthropic {
   return new Anthropic({ apiKey, dangerouslyAllowBrowser: true });
 }
 
-export interface GeneratedStory {
-  /** The story as first written. */
-  draft: string;
-  /** The story after the review pass. */
-  final: string;
+export interface WrittenStory {
+  story: string;
+  /** One-sentence English summary of the story's core idea. */
+  summary: string;
 }
 
-/** Writes a story from the given prompt, then runs it through the review pass. */
-export async function generateStory(
+/**
+ * Writes one story from the user's prompt, steering away from the ideas of the
+ * stories already written in the batch (given as their summaries).
+ */
+export async function writeStory(
   prompt: string,
+  previousSummaries: string[],
   apiKey: string,
-): Promise<GeneratedStory> {
-  const draft = await writeStory(prompt, apiKey);
-  const final = await reviewStory(draft, apiKey);
-  return { draft, final };
-}
-
-async function writeStory(prompt: string, apiKey: string): Promise<string> {
+): Promise<WrittenStory> {
   const response = await makeClient(apiKey).messages.create({
     model: MODEL,
     max_tokens: 4096,
-    messages: [{ role: "user", content: buildStoryPrompt(prompt) }],
+    messages: [
+      { role: "user", content: buildStoryPrompt(prompt, previousSummaries) },
+    ],
     output_config: {
       format: {
         type: "json_schema",
@@ -35,23 +34,26 @@ async function writeStory(prompt: string, apiKey: string): Promise<string> {
           type: "object",
           properties: {
             story: { type: "string" },
+            summary: { type: "string" },
           },
-          required: ["story"],
+          required: ["story", "summary"],
           additionalProperties: false,
         },
       },
     },
   });
 
-  const raw = JSON.parse(responseText(response)) as { story: string };
-  return raw.story;
+  return JSON.parse(responseText(response)) as WrittenStory;
 }
 
 /**
  * Second pass over a generated story: the model fixes small logical or
  * grammatical issues, editing at most a line or two.
  */
-async function reviewStory(story: string, apiKey: string): Promise<string> {
+export async function reviewStory(
+  story: string,
+  apiKey: string,
+): Promise<string> {
   const content = `Story:\n${story}`;
 
   const response = await makeClient(apiKey).messages.create({

@@ -1,17 +1,19 @@
 import { Check, Copy, GitCompare, RefreshCcw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import ApiKeyModal from "./ApiKeyModal";
 import { useApiKey } from "./CredentialsContext";
 import PageMain from "./PageMain";
 import YellowDescription from "./YellowDescription";
-import { generateStory } from "./story-api";
+import { reviewStory, writeStory } from "./story-api";
 import { countEdits, diffStory } from "./storyDiff";
 import { countWords, joinStories } from "./stories";
 import { DEFAULT_STORY_PROMPT } from "./storyPrompt";
 import { usePersistedState } from "./usePersistedState";
 
+type LoadingPhase = "waiting" | "writing" | "reviewing";
+
 type StorySlot =
-  | { status: "loading" }
+  | { status: "loading"; phase?: LoadingPhase }
   // `story` is the reviewed (final) version. `draft` is the version from
   // before the review; it's missing on slots saved before it was kept.
   | { status: "done"; draft?: string; story: string }
@@ -37,9 +39,16 @@ function StoriesPage() {
   const [copyError, setCopyError] = useState(false);
   const [showReview, setShowReview] = useState(false);
 
+  // Lets the sequential generation loop stop once the page is left.
+  const mountedRef = useRef(false);
+
   // Calls still in flight when the page was left are lost: drop their slots.
   useEffect(() => {
+    mountedRef.current = true;
     setSlots((prev) => prev.filter((s) => s.status !== "loading"));
+    return () => {
+      mountedRef.current = false;
+    };
   }, [setSlots]);
 
   const isLoading = slots.some((s) => s.status === "loading");
@@ -62,18 +71,35 @@ function StoriesPage() {
     action?.(key);
   }
 
-  function runGeneration(key: string) {
-    setSlots(Array.from({ length: count }, () => ({ status: "loading" })));
+  /**
+   * Writes the stories one after another, each one told to avoid the ideas of
+   * the previous ones (via their summaries). A story's review runs in the
+   * background while the next one is being written.
+   */
+  async function runGeneration(key: string) {
+    setSlots(
+      Array.from({ length: count }, () => ({
+        status: "loading",
+        phase: "waiting",
+      })),
+    );
+    const summaries: string[] = [];
     for (let i = 0; i < count; i++) {
-      generateStory(prompt, key).then(
-        ({ draft, final }) =>
-          updateSlot(i, { status: "done", draft, story: final }),
-        (err: unknown) =>
-          updateSlot(i, {
-            status: "error",
-            message:
-              err instanceof Error ? err.message : "Something went wrong",
-          }),
+      if (!mountedRef.current) return;
+      updateSlot(i, { status: "loading", phase: "writing" });
+      let draft: string;
+      try {
+        const written = await writeStory(prompt, summaries, key);
+        draft = written.story;
+        summaries.push(written.summary);
+      } catch (err) {
+        updateSlot(i, errorSlot(err));
+        continue;
+      }
+      updateSlot(i, { status: "loading", phase: "reviewing" });
+      reviewStory(draft, key).then(
+        (final) => updateSlot(i, { status: "done", draft, story: final }),
+        (err: unknown) => updateSlot(i, errorSlot(err)),
       );
     }
   }
@@ -205,7 +231,11 @@ function StoriesPage() {
             {slot.status === "loading" && (
               <span className="flex items-center gap-1.5 text-blue-700">
                 <RefreshCcw size={14} className="animate-spin" />
-                Writing story {i + 1}…
+                {slot.phase === "waiting"
+                  ? "Waiting…"
+                  : slot.phase === "reviewing"
+                    ? `Reviewing story ${i + 1}…`
+                    : `Writing story ${i + 1}…`}
               </span>
             )}
             {slot.status === "done" &&
@@ -231,6 +261,13 @@ function StoriesPage() {
       )}
     </PageMain>
   );
+}
+
+function errorSlot(err: unknown): StorySlot {
+  return {
+    status: "error",
+    message: err instanceof Error ? err.message : "Something went wrong",
+  };
 }
 
 function StoryComparison({ draft, final }: { draft: string; final: string }) {
