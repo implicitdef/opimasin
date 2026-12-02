@@ -7,7 +7,9 @@ export const MODEL = "claude-sonnet-5-5";
  * text block, but models with thinking on by default (e.g. claude-sonnet-5-5)
  * prepend one or more "thinking" blocks first, so we can't assume content[0].
  */
-export function responseText(response: Anthropic.Message): string {
+export function responseText(
+  response: Anthropic.Message | Anthropic.Beta.BetaMessage,
+): string {
   const block = response.content.find((b) => b.type === "text");
   if (!block) {
     const types = response.content.map((b) => b.type).join(", ");

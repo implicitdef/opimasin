@@ -4,7 +4,16 @@ import ApiKeyModal from "./ApiKeyModal";
 import { useApiKey } from "./CredentialsContext";
 import PageMain from "./PageMain";
 import YellowDescription from "./YellowDescription";
-import { reviewStory, writeStory } from "./story-api";
+import {
+  DEFAULT_REVIEW_MODE,
+  DEFAULT_STORY_MODEL,
+  REVIEW_MODES,
+  reviewStory,
+  STORY_MODELS,
+  writeStory,
+  type ReviewMode,
+  type StoryModel,
+} from "./story-api";
 import { countEdits, diffStory } from "./storyDiff";
 import { countWords, joinStories } from "./stories";
 import { DEFAULT_STORY_PROMPT } from "./storyPrompt";
@@ -28,6 +37,20 @@ function StoriesPage() {
     "opimasin-stories-prompt",
     DEFAULT_STORY_PROMPT,
   );
+  const [storedModel, setModel] = usePersistedState<string>(
+    "opimasin-stories-model",
+    DEFAULT_STORY_MODEL,
+  );
+  const [storedReviewMode, setReviewMode] = usePersistedState<string>(
+    "opimasin-stories-review",
+    DEFAULT_REVIEW_MODE,
+  );
+  // Stored values may come from an older version with different options.
+  const model: StoryModel =
+    STORY_MODELS.find((m) => m.id === storedModel)?.id ?? DEFAULT_STORY_MODEL;
+  const reviewMode: ReviewMode =
+    REVIEW_MODES.find((m) => m.id === storedReviewMode)?.id ??
+    DEFAULT_REVIEW_MODE;
   const [slots, setSlots] = usePersistedState<StorySlot[]>(
     "opimasin-stories-results",
     [],
@@ -89,15 +112,19 @@ function StoriesPage() {
       updateSlot(i, { status: "loading", phase: "writing" });
       let draft: string;
       try {
-        const written = await writeStory(prompt, summaries, key);
+        const written = await writeStory(prompt, summaries, model, key);
         draft = written.story;
         summaries.push(written.summary);
       } catch (err) {
         updateSlot(i, errorSlot(err));
         continue;
       }
+      if (reviewMode === "off") {
+        updateSlot(i, { status: "done", story: draft });
+        continue;
+      }
       updateSlot(i, { status: "loading", phase: "reviewing" });
-      reviewStory(draft, key).then(
+      reviewStory(draft, reviewMode, model, key).then(
         (final) => updateSlot(i, { status: "done", draft, story: final }),
         (err: unknown) => updateSlot(i, errorSlot(err)),
       );
@@ -124,7 +151,9 @@ function StoriesPage() {
       <YellowDescription>
         Generates several short stories in Estonian at once, to read together as
         one longer text. Each story is written from the prompt below, which you
-        can edit. Your prompt is remembered.
+        can edit. You can pick the model, and whether each story then gets a
+        review pass (grammar only, or also plot and coherence). Your choices are
+        remembered.
       </YellowDescription>
 
       <div className="flex flex-col gap-1">
@@ -155,7 +184,37 @@ function StoriesPage() {
         />
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <label className="flex items-center gap-2 text-sm text-gray-700">
+          Model:
+          <select
+            value={model}
+            onChange={(e) => setModel(e.target.value)}
+            disabled={isLoading}
+            className="border-2 border-black rounded-md px-2 py-1.5 text-sm bg-slate-100"
+          >
+            {STORY_MODELS.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-sm text-gray-700">
+          Review:
+          <select
+            value={reviewMode}
+            onChange={(e) => setReviewMode(e.target.value)}
+            disabled={isLoading}
+            className="border-2 border-black rounded-md px-2 py-1.5 text-sm bg-slate-100"
+          >
+            {REVIEW_MODES.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="flex items-center gap-2 text-sm text-gray-700">
           Stories:
           <select
@@ -234,7 +293,9 @@ function StoriesPage() {
                 {slot.phase === "waiting"
                   ? "Waiting…"
                   : slot.phase === "reviewing"
-                    ? `Reviewing story ${i + 1}…`
+                    ? reviewMode === "grammar"
+                      ? `Checking grammar of story ${i + 1}…`
+                      : `Reviewing story ${i + 1}…`
                     : `Writing story ${i + 1}…`}
               </span>
             )}
