@@ -14,6 +14,7 @@ import {
   type ReviewMode,
   type StoryModel,
 } from "./story-api";
+import { playCorrectSound } from "./sound";
 import { countEdits, diffStory } from "./storyDiff";
 import { countWords, joinStories } from "./stories";
 import { DEFAULT_STORY_PROMPT } from "./storyPrompt";
@@ -64,6 +65,9 @@ function StoriesPage() {
 
   // Lets the sequential generation loop stop once the page is left.
   const mountedRef = useRef(false);
+  // Set when a generation starts, so the sound plays once it fully settles
+  // (and not when loading slots restored from storage are dropped on mount).
+  const generatingRef = useRef(false);
 
   // Calls still in flight when the page was left are lost: drop their slots.
   useEffect(() => {
@@ -78,6 +82,14 @@ function StoriesPage() {
   const stories = slots.flatMap((s) => (s.status === "done" ? [s.story] : []));
   const hasDrafts = slots.some((s) => s.status === "done" && s.draft);
   const allText = joinStories(stories);
+
+  // Reviews run in the background, so the batch is only finished once no slot
+  // is loading anymore.
+  useEffect(() => {
+    if (!generatingRef.current || isLoading) return;
+    generatingRef.current = false;
+    if (stories.length > 0) playCorrectSound();
+  }, [isLoading, stories.length]);
 
   function withApiKey(action: (key: string) => void) {
     if (apiKey) {
@@ -100,6 +112,7 @@ function StoriesPage() {
    * background while the next one is being written.
    */
   async function runGeneration(key: string) {
+    generatingRef.current = true;
     setSlots(
       Array.from({ length: count }, () => ({
         status: "loading",
