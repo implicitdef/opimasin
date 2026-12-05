@@ -18,6 +18,7 @@ import AliasProvider from "./AliasContext";
 import AliasListPage from "./AliasListPage";
 import AliasGamePage from "./AliasGamePage";
 import StoriesPage from "./StoriesPage";
+import VocabTextsPage from "./VocabTextsPage";
 import { countPageview } from "./goatcounter";
 
 const rootRoute = createRootRoute({ component: RootLayout });
@@ -82,6 +83,12 @@ const storiesRoute = createRoute({
   component: StoriesPage,
 });
 
+const vocabTextsRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/vocab-texts",
+  component: VocabTextsPage,
+});
+
 const aliasLayoutRoute = createRoute({
   id: "aliasLayout",
   getParentRoute: () => rootRoute,
@@ -113,6 +120,7 @@ const routeTree = rootRoute.addChildren([
   baserowVocabRoute,
   aliasLayoutRoute.addChildren([aliasListRoute, aliasGameRoute]),
   storiesRoute,
+  vocabTextsRoute,
 ]);
 
 export const router = createRouter({

@@ -53,7 +53,7 @@ export interface WrittenStory {
  * parsed JSON. Effort is set explicitly because the defaults differ between
  * models (Opus 5.5 defaults to medium, the others to high).
  */
-async function requestJson<T>(
+export async function requestJson<T>(
   model: StoryModel,
   apiKey: string,
   params: {
@@ -76,7 +76,7 @@ async function requestJson<T>(
   });
 
   if (response.stop_reason === "refusal") {
-    throw new Error("The model declined to write this story. Try again.");
+    throw new Error("The model declined this request. Try again.");
   }
   if (response.stop_reason === "max_tokens") {
     throw new Error("The model's answer was cut off. Try again.");

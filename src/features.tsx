@@ -3,6 +3,7 @@ import {
   BookText,
   Database,
   FileSearch,
+  Highlighter,
   Languages,
   MessageCircleQuestion,
   Video,
@@ -16,7 +17,8 @@ export type FeatureId =
   | "vocabExtract"
   | "baserow"
   | "alias"
-  | "stories";
+  | "stories"
+  | "vocabTexts";
 
 export interface Feature {
   id: FeatureId;
@@ -148,6 +150,19 @@ export const FEATURES: Feature[] = [
       "Generates several short A2 stories in Estonian at once, to read together as one longer text.",
     icon: BookText,
     isActive: (path) => path.startsWith("/stories"),
+    ownerOnly: true,
+  },
+  {
+    id: "vocabTexts",
+    welcomeCardLabel: "Vocab in context",
+    navLabel: "Vocab in context",
+    headerTitle: "Vocab in context",
+    inTextLabel: "Vocab in context",
+    to: "/vocab-texts",
+    description:
+      "Paste a vocabulary list and read a tiny 3-sentence text for each word or expression, with the word highlighted.",
+    icon: Highlighter,
+    isActive: (path) => path.startsWith("/vocab-texts"),
     ownerOnly: true,
   },
 ];
