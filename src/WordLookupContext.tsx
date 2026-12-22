@@ -9,7 +9,14 @@ import {
 } from "react";
 import ApiKeyModal from "./ApiKeyModal";
 import { useApiKey } from "./CredentialsContext";
-import { defineSelection } from "./lookup-api";
+import {
+  cachedDefinition,
+  cachedWord,
+  defineSelection,
+  lookUpWord,
+  type WordEntry,
+} from "./lookup-api";
+import { isSingleWord } from "./lookupTokens";
 import WordLookupPanel from "./WordLookupPanel";
 
 /** How much text around the selection is sent along, on each side. */
@@ -23,9 +30,9 @@ export interface LookupSelection {
   end: number;
 }
 
-export type LookupResult =
+export type LookupResult<T> =
   | { status: "loading" }
-  | { status: "done"; definition: string }
+  | { status: "done"; value: T }
   | { status: "error"; message: string };
 
 interface WordLookupContextValue {
@@ -47,9 +54,19 @@ export function WordLookupProvider({ children }: { children: ReactNode }) {
   const { apiKey, setApiKey } = useApiKey();
   const { pathname } = useLocation();
   const [selection, setSelection] = useState<LookupSelection | null>(null);
-  const [result, setResult] = useState<LookupResult>({ status: "loading" });
+  // Base forms and translations, for single words only.
+  const [wordResult, setWordResult] = useState<LookupResult<
+    WordEntry[]
+  > | null>(null);
+  // Free-form translation in context: right away for several words, only on
+  // request for a single one.
+  const [contextResult, setContextResult] =
+    useState<LookupResult<string> | null>(null);
   const [open, setOpen] = useState(false);
-  const [askingKey, setAskingKey] = useState(false);
+  const [pendingAction, setPendingAction] = useState<
+    ((key: string) => void) | null
+  >(null);
+  // Shared by all the requests about the current selection.
   const abortRef = useRef<AbortController | null>(null);
 
   // A lookup belongs to the page it was made on.
@@ -57,77 +74,124 @@ export function WordLookupProvider({ children }: { children: ReactNode }) {
     return () => {
       abortRef.current?.abort();
       setSelection(null);
+      setWordResult(null);
+      setContextResult(null);
       setOpen(false);
-      setAskingKey(false);
+      setPendingAction(null);
     };
   }, [pathname]);
 
-  async function request(target: LookupSelection, key: string) {
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setResult({ status: "loading" });
-    setOpen(true);
-    const { areaText, start, end } = target;
-    try {
-      const definition = await defineSelection(
-        selectedText(target),
-        {
-          before: areaText.slice(Math.max(0, start - CONTEXT_CHARS), start),
-          after: areaText.slice(end, end + CONTEXT_CHARS),
-        },
-        key,
-        controller.signal,
-      );
-      if (controller.signal.aborted) return;
-      setResult({ status: "done", definition });
-    } catch (err) {
-      if (controller.signal.aborted) return;
-      setResult({
-        status: "error",
-        message: err instanceof Error ? err.message : "Something went wrong",
-      });
+  function withApiKey(action: (key: string) => void) {
+    if (apiKey) {
+      action(apiKey);
+    } else {
+      setPendingAction(() => action);
     }
   }
 
+  function requestWord(target: LookupSelection) {
+    const word = selectedText(target);
+    const cached = cachedWord(word);
+    if (cached) {
+      setOpen(true);
+      setWordResult({ status: "done", value: cached });
+      return;
+    }
+    withApiKey((key) => {
+      setOpen(true);
+      void track(setWordResult, abortRef.current, (signal) =>
+        lookUpWord(word, key, signal),
+      );
+    });
+  }
+
+  function requestInContext(target: LookupSelection) {
+    const { areaText, start, end } = target;
+    const text = selectedText(target);
+    const context = {
+      before: areaText.slice(Math.max(0, start - CONTEXT_CHARS), start),
+      after: areaText.slice(end, end + CONTEXT_CHARS),
+    };
+    const cached = cachedDefinition(text, context);
+    if (cached !== undefined) {
+      setOpen(true);
+      setContextResult({ status: "done", value: cached });
+      return;
+    }
+    withApiKey((key) => {
+      setOpen(true);
+      void track(setContextResult, abortRef.current, (signal) =>
+        defineSelection(text, context, key, signal),
+      );
+    });
+  }
+
   function lookUp(target: LookupSelection) {
+    abortRef.current?.abort();
+    abortRef.current = new AbortController();
     setSelection(target);
-    if (apiKey) {
-      void request(target, apiKey);
+    setWordResult(null);
+    setContextResult(null);
+    if (isSingleWord(selectedText(target))) {
+      requestWord(target);
     } else {
-      abortRef.current?.abort();
-      setOpen(false);
-      setAskingKey(true);
+      requestInContext(target);
     }
   }
 
   function handleApiKeySubmit(key: string) {
     setApiKey(key);
-    setAskingKey(false);
-    if (selection) void request(selection, key);
+    const action = pendingAction;
+    setPendingAction(null);
+    action?.(key);
   }
+
+  const hasResult = wordResult !== null || contextResult !== null;
 
   return (
     <WordLookupContext.Provider value={{ selection, lookUp }}>
       {children}
       <WordLookupPanel
-        selectedText={selection && !askingKey ? selectedText(selection) : null}
-        result={result}
+        selectedText={selection && hasResult ? selectedText(selection) : null}
+        wordResult={wordResult}
+        contextResult={contextResult}
         open={open}
         onOpenChange={setOpen}
-        onRetry={() => selection && lookUp(selection)}
+        onRequestWord={() => selection && requestWord(selection)}
+        onRequestInContext={() => selection && requestInContext(selection)}
       />
-      {askingKey && (
+      {pendingAction && (
         <ApiKeyModal
           onSubmit={handleApiKeySubmit}
           onCancel={() => {
-            setAskingKey(false);
-            setSelection(null);
+            setPendingAction(null);
+            if (!hasResult) setSelection(null);
           }}
         />
       )}
     </WordLookupContext.Provider>
   );
+}
+
+/** Runs a request and reports its progress, unless it gets aborted. */
+async function track<T>(
+  report: (result: LookupResult<T>) => void,
+  controller: AbortController | null,
+  run: (signal: AbortSignal) => Promise<T>,
+) {
+  if (!controller) return;
+  const { signal } = controller;
+  report({ status: "loading" });
+  try {
+    const value = await run(signal);
+    if (!signal.aborted) report({ status: "done", value });
+  } catch (err) {
+    if (signal.aborted) return;
+    report({
+      status: "error",
+      message: err instanceof Error ? err.message : "Something went wrong",
+    });
+  }
 }
 
 export function useWordLookup() {

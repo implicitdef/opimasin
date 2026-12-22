@@ -1,22 +1,30 @@
 import { BookOpen, ChevronLeft, RefreshCcw } from "lucide-react";
+import type { ReactNode } from "react";
+import type { WordEntry } from "./lookup-api";
 import type { LookupResult } from "./WordLookupContext";
 
 interface Props {
   /** Null when nothing is looked up: the panel and its tab are then hidden. */
   selectedText: string | null;
-  result: LookupResult;
+  /** Set when a single word is looked up. */
+  wordResult: LookupResult<WordEntry[]> | null;
+  /** Null until a translation in context is requested. */
+  contextResult: LookupResult<string> | null;
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onRetry: () => void;
+  onRequestWord: () => void;
+  onRequestInContext: () => void;
 }
 
 /** Slides in from the left, over the page; collapses to a tab on the edge. */
 function WordLookupPanel({
   selectedText,
-  result,
+  wordResult,
+  contextResult,
   open,
   onOpenChange,
-  onRetry,
+  onRequestWord,
+  onRequestInContext,
 }: Props) {
   const visible = open && selectedText !== null;
 
@@ -58,35 +66,107 @@ function WordLookupPanel({
             <p className="text-lg font-semibold break-words text-gray-900">
               {selectedText}
             </p>
-            <div aria-live="polite" className="text-sm">
-              {result.status === "loading" && (
-                <span className="flex items-center gap-1.5 text-blue-700">
-                  <RefreshCcw size={14} className="animate-spin" />
-                  Looking it up…
-                </span>
+            <div aria-live="polite" className="flex flex-col gap-4 text-sm">
+              {wordResult && (
+                <ResultView result={wordResult} onRetry={onRequestWord}>
+                  {(entries) => <WordEntries entries={entries} />}
+                </ResultView>
               )}
-              {result.status === "done" && (
-                <p className="leading-relaxed whitespace-pre-wrap text-gray-700">
-                  {result.definition}
-                </p>
+              {wordResult && !contextResult && (
+                <button
+                  onClick={onRequestInContext}
+                  disabled={wordResult.status === "loading"}
+                  className="self-start rounded-lg border border-blue-700 px-3 py-1.5 text-xs font-semibold text-blue-700 transition-colors hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                  Get translation in context
+                </button>
               )}
-              {result.status === "error" && (
-                <div className="flex flex-col items-start gap-2">
-                  <p className="break-words text-red-600">{result.message}</p>
-                  <button
-                    onClick={onRetry}
-                    className="flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-50"
+              {contextResult && (
+                <section
+                  className={
+                    wordResult ? "border-t border-gray-200 pt-3" : undefined
+                  }
+                >
+                  {wordResult && (
+                    <h3 className="mb-1 text-xs font-semibold text-gray-500">
+                      In this context
+                    </h3>
+                  )}
+                  <ResultView
+                    result={contextResult}
+                    onRetry={onRequestInContext}
                   >
-                    <RefreshCcw size={14} />
-                    Retry
-                  </button>
-                </div>
+                    {(definition) => (
+                      <p className="leading-relaxed whitespace-pre-wrap text-gray-700">
+                        {definition}
+                      </p>
+                    )}
+                  </ResultView>
+                </section>
               )}
             </div>
           </div>
         )}
       </aside>
     </>
+  );
+}
+
+/** Shows a request's loading and error states, or its value once done. */
+function ResultView<T>({
+  result,
+  onRetry,
+  children,
+}: {
+  result: LookupResult<T>;
+  onRetry: () => void;
+  children: (value: T) => ReactNode;
+}) {
+  if (result.status === "done") return children(result.value);
+  if (result.status === "loading") {
+    return (
+      <span className="flex items-center gap-1.5 text-blue-700">
+        <RefreshCcw size={14} className="animate-spin" />
+        Looking it up…
+      </span>
+    );
+  }
+  return (
+    <div className="flex flex-col items-start gap-2">
+      <p className="break-words text-red-600">{result.message}</p>
+      <button
+        onClick={onRetry}
+        className="flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-1 text-xs font-semibold text-gray-700 transition-colors hover:bg-gray-50"
+      >
+        <RefreshCcw size={14} />
+        Retry
+      </button>
+    </div>
+  );
+}
+
+function WordEntries({ entries }: { entries: WordEntry[] }) {
+  if (entries.length === 0) {
+    return <p className="text-gray-500">No base form found for this word.</p>;
+  }
+  return (
+    <ul className="flex flex-col gap-3">
+      {entries.map((entry, i) => (
+        <li key={i} className="rounded-lg border border-gray-200 p-3">
+          <div className="flex flex-wrap items-baseline gap-2">
+            <span className="text-base font-semibold break-words text-blue-800">
+              {entry.baseForm}
+            </span>
+            <span className="text-xs text-gray-500">{entry.partOfSpeech}</span>
+          </div>
+          <ul className="mt-1 list-disc pl-5 leading-relaxed text-gray-700">
+            {entry.translations.map((translation, j) => (
+              <li key={j}>{translation}</li>
+            ))}
+          </ul>
+        </li>
+      ))}
+    </ul>
   );
 }
 
