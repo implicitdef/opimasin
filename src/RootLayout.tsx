@@ -10,6 +10,7 @@ import {
 } from "./CredentialsContext";
 import { FEATURES, visibleFeatures } from "./features";
 import { OwnerModeProvider, useOwnerMode } from "./OwnerModeContext";
+import { WordLookupProvider } from "./WordLookupContext";
 
 function CredentialChip({ kind }: { kind: CredentialKind }) {
   const { values, clear } = useCredential(kind);
@@ -154,7 +155,9 @@ function RootLayoutContent() {
 
         <CredentialsBar />
 
-        {isHidden ? <Navigate to="/" /> : <Outlet />}
+        <WordLookupProvider>
+          {isHidden ? <Navigate to="/" /> : <Outlet />}
+        </WordLookupProvider>
       </div>
     </CredentialsProvider>
   );

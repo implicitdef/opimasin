@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Captions, BookOpen, Languages } from "lucide-react";
 import type { ComplexVocabEntry, SubtitleCue } from "./types";
 import { vocabForCues } from "./complexVocab";
+import { LookupArea, LookupWords } from "./LookupText";
 
 interface Props {
   primaryCues: SubtitleCue[];
@@ -26,6 +27,20 @@ function trailLines(cues: SubtitleCue[], currentTime: number): SubtitleCue[] {
   return [activeIndex - 2, activeIndex - 1, activeIndex]
     .filter((i) => i >= 0)
     .map((i) => cues[i]);
+}
+
+/**
+ * The whole track as one text, and where each cue starts in it. Lookups use
+ * these positions, which stay valid while the displayed lines move on.
+ */
+function joinCues(cues: SubtitleCue[]) {
+  const offsets = new Map<SubtitleCue, number>();
+  let position = 0;
+  for (const cue of cues) {
+    offsets.set(cue, position);
+    position += cue.text.length + 1;
+  }
+  return { text: cues.map((c) => c.text).join("\n"), offsets };
 }
 
 function CardHeader({
@@ -56,6 +71,7 @@ function SubtitleTrail({
   vocabEntries,
   showCheatsheet,
 }: Props) {
+  const track = useMemo(() => joinCues(primaryCues), [primaryCues]);
   const primaryLines = trailLines(primaryCues, currentTime);
   const secondaryLines =
     showSecondary && secondaryCues
@@ -74,23 +90,26 @@ function SubtitleTrail({
           label="Subtitles"
           className="text-blue-600"
         />
-        <div className="flex flex-col gap-2">
-          {primaryLines.map((cue, i) => {
-            const isCurrent = i === primaryLines.length - 1;
-            return (
-              <p
-                key={i}
-                className={
-                  isCurrent
-                    ? "text-2xl font-semibold text-gray-900"
-                    : "text-lg text-gray-400"
-                }
-              >
-                {cue.text}
-              </p>
-            );
-          })}
-        </div>
+        <LookupArea id="subtitles" text={track.text}>
+          <div className="flex flex-col gap-2">
+            {primaryLines.map((cue, i) => {
+              const isCurrent = i === primaryLines.length - 1;
+              const offset = track.offsets.get(cue) ?? 0;
+              return (
+                <p
+                  key={offset}
+                  className={
+                    isCurrent
+                      ? "text-2xl font-semibold text-gray-900"
+                      : "text-lg text-gray-400"
+                  }
+                >
+                  <LookupWords text={cue.text} offset={offset} />
+                </p>
+              );
+            })}
+          </div>
+        </LookupArea>
       </div>
 
       {cheatsheetEntries.length > 0 && (

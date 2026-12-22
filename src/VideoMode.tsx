@@ -232,8 +232,10 @@ function VideoMode() {
               Watch an Estonian video with dual subtitles plus an optional
               vocabulary cheatsheet to help with tricky words.
               <br />
-              This feature does not use Anthropic API at all, but you need to
-              have already ready :<br />- the video file
+              Click a word in the subtitles, or drag over several, to get a
+              definition. Only these definitions use the Anthropic API.
+              <br />
+              You need to have already ready :<br />- the video file
               <br />- the subtitle files (typically Estonian + a reference one
               in French or English)
               <br />- the cheatsheet, which needs to be generated with a script

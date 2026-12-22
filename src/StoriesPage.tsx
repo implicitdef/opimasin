@@ -2,6 +2,7 @@ import { Check, Copy, GitCompare, RefreshCcw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import ApiKeyModal from "./ApiKeyModal";
 import { useApiKey } from "./CredentialsContext";
+import { LookupArea, LookupWords } from "./LookupText";
 import PageMain from "./PageMain";
 import YellowDescription from "./YellowDescription";
 import {
@@ -166,7 +167,8 @@ function StoriesPage() {
         one longer text. Each story is written from the prompt below, which you
         can edit. You can pick the model, and whether each story then gets a
         review pass (grammar only, or also plot and coherence). Your choices are
-        remembered.
+        remembered. Click a word in a story, or drag over several, to get a
+        definition.
       </YellowDescription>
 
       <div className="flex flex-col gap-1">
@@ -288,10 +290,16 @@ function StoriesPage() {
         </div>
       )}
       {copyError && (
-        <p className="text-xs text-gray-500">
-          Couldn't copy automatically, so select the stories below and copy them
-          manually.
-        </p>
+        <label className="flex flex-col gap-1 text-xs text-gray-500">
+          Couldn't copy automatically, so copy the text from here:
+          <textarea
+            readOnly
+            value={allText}
+            onFocus={(e) => e.target.select()}
+            rows={6}
+            className="w-full border-2 border-black rounded-md p-2 text-sm text-gray-900 bg-slate-100"
+          />
+        </label>
       )}
 
       <div className="flex flex-col gap-4">
@@ -314,9 +322,11 @@ function StoriesPage() {
             )}
             {slot.status === "done" &&
               (!showReview || slot.draft === undefined ? (
-                <p className="whitespace-pre-wrap leading-relaxed">
-                  {slot.story}
-                </p>
+                <LookupArea id={`story-${i}`} text={slot.story}>
+                  <p className="whitespace-pre-wrap leading-relaxed">
+                    <LookupWords text={slot.story} offset={0} />
+                  </p>
+                </LookupArea>
               ) : (
                 <StoryComparison draft={slot.draft} final={slot.story} />
               ))}
