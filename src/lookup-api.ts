@@ -2,13 +2,11 @@ import Anthropic from "@anthropic-ai/sdk";
 import { MODEL, responseText } from "./anthropic-response";
 import { createLookupCache } from "./lookupCache";
 
-// Single words get a stronger setup: with no context to go by, the model has to
-// recall the word's meanings by itself.
-const WORD_MODEL = "claude-sonnet-5-6";
-const WORD_EFFORT = "medium";
+const EFFORT = "medium";
 
-/** For selections defined in context, with the shared MODEL. */
-const EFFORT = "low";
+// Single words get a stronger model than the shared MODEL: with no context to
+// go by, it has to recall the word's meanings by itself.
+const WORD_MODEL = "claude-sonnet-5-6";
 
 const WORD_SYSTEM_PROMPT = `
 You are given one Estonian word.
@@ -81,7 +79,7 @@ export interface LookupContext {
 
 const wordCache = createLookupCache<WordEntry[]>(
   "opimasin-lookup-words",
-  [WORD_MODEL, WORD_EFFORT, WORD_SYSTEM_PROMPT].join("\n"),
+  [WORD_MODEL, EFFORT, WORD_SYSTEM_PROMPT].join("\n"),
   1000,
 );
 
@@ -142,7 +140,7 @@ export async function lookUpWord(
       system: WORD_SYSTEM_PROMPT,
       messages: [{ role: "user", content: `Word: ${word}` }],
       output_config: {
-        effort: WORD_EFFORT,
+        effort: EFFORT,
         format: { type: "json_schema", schema: WORD_SCHEMA },
       },
     },
