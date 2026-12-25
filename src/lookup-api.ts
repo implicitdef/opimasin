@@ -2,6 +2,12 @@ import Anthropic from "@anthropic-ai/sdk";
 import { MODEL, responseText } from "./anthropic-response";
 import { createLookupCache } from "./lookupCache";
 
+// Single words get a stronger setup: with no context to go by, the model has to
+// recall the word's meanings by itself.
+const WORD_MODEL = "claude-sonnet-5-6";
+const WORD_EFFORT = "medium";
+
+/** For selections defined in context, with the shared MODEL. */
 const EFFORT = "low";
 
 const WORD_SYSTEM_PROMPT = `
@@ -75,7 +81,7 @@ export interface LookupContext {
 
 const wordCache = createLookupCache<WordEntry[]>(
   "opimasin-lookup-words",
-  [MODEL, EFFORT, WORD_SYSTEM_PROMPT].join("\n"),
+  [WORD_MODEL, WORD_EFFORT, WORD_SYSTEM_PROMPT].join("\n"),
   1000,
 );
 
@@ -131,12 +137,12 @@ export async function lookUpWord(
 
   const response = await client.messages.create(
     {
-      model: MODEL,
+      model: WORD_MODEL,
       max_tokens: 4096,
       system: WORD_SYSTEM_PROMPT,
       messages: [{ role: "user", content: `Word: ${word}` }],
       output_config: {
-        effort: EFFORT,
+        effort: WORD_EFFORT,
         format: { type: "json_schema", schema: WORD_SCHEMA },
       },
     },
