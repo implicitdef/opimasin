@@ -4,16 +4,32 @@ import { createLookupCache } from "./lookupCache";
 
 const EFFORT = "low";
 
-const WORD_SYSTEM_PROMPT = `You are an Estonian-English dictionary for a learner of Estonian. You are given one Estonian word as it appeared in a text, usually inflected, without its context.
+const WORD_SYSTEM_PROMPT = `
+You are given one Estonian word.
+The user is learning Estonian (around B1: knows thousands of words and solid basic grammar).
+He needs to know the meaning of that word.
 
-List every base form (dictionary headword) that this exact form can come from, most common first. Many forms are ambiguous: the same form can belong to a verb and to a noun or adjective, or to several different words. Include each real possibility, but only ones whose inflection really produces this exact form. Ignore capitalization, which may only come from the start of a sentence.
+The word comes from an unreliable source, a text in Estonian that may be an OCR transcription from a dialog from a movie, for example. Expect broken or mangled Estonian, slang, dialect. Ignore capitalization.
+
+The word is probably inflected. Instead of giving its definition directly, you will give the base form and the definitions for this base form.
+
+Base form means :
+- -ma infinitive for verbs
+- nominal singular for nouns, adjectives, etc.
+- the word itself for words that don't inflect
+In the case of a word that is typically only used in a specific declension (ex. words that are used exclusively in plural), you can give use that a the base form instead.
+
+The input word may have several possible base form, if it's ambiguous. The same form can belong to a verb and to a noun or adjective, or to several different words.
+
+So you must list every possible base form.
 
 For each base form, give:
-- baseForm: the ma-infinitive for verbs; the nominative singular for nouns, adjectives, pronouns and numerals (nominative plural if the word only exists in the plural); the word itself for words that don't inflect.
+- baseForm:
 - partOfSpeech: in English, lowercase (e.g. "verb", "noun", "adjective", "adverb").
-- translations: the usual English translations of the base form, most common first, short, without near-duplicates. Give verbs with "to".
+- register: register or tone, in English, lowercase: colloquial, slang, vulgar, dialectal, archaic, formal, literary only, etc. Empty string if the word is neutral.
+- translations: the usual English translations of the base form, most common first.
 
-If two different words share the same base form, list them separately. If it isn't an Estonian word, return an empty list.`;
+If the word looks mangled, give the most likely intended word. Return an empty list only if you can't make sense of it or if it's not an Estonian word. `;
 
 const WORD_SCHEMA = {
   type: "object",
@@ -25,9 +41,10 @@ const WORD_SCHEMA = {
         properties: {
           baseForm: { type: "string" },
           partOfSpeech: { type: "string" },
+          register: { type: "string" },
           translations: { type: "array", items: { type: "string" } },
         },
-        required: ["baseForm", "partOfSpeech", "translations"],
+        required: ["baseForm", "partOfSpeech", "register", "translations"],
         additionalProperties: false,
       },
     },
@@ -40,6 +57,8 @@ const WORD_SCHEMA = {
 export interface WordEntry {
   baseForm: string;
   partOfSpeech: string;
+  /** Register or tone, e.g. "slang". Empty for a neutral word. */
+  register: string;
   translations: string[];
 }
 

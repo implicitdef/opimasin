@@ -158,6 +158,11 @@ function WordEntries({ entries }: { entries: WordEntry[] }) {
               {entry.baseForm}
             </span>
             <span className="text-xs text-gray-500">{entry.partOfSpeech}</span>
+            {entry.register && (
+              <span className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800">
+                {entry.register}
+              </span>
+            )}
           </div>
           <ul className="mt-1 list-disc pl-5 leading-relaxed text-gray-700">
             {entry.translations.map((translation, j) => (
